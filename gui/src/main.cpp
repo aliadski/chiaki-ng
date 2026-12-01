@@ -39,6 +39,7 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 
 #include <QCommandLineParser>
 #include <QMap>
+#include <QSettings>
 #include <QSurfaceFormat>
 
 Q_DECLARE_METATYPE(ChiakiLogLevel)
@@ -59,6 +60,55 @@ static const QMap<QString, CLICommand> cli_commands = {
 	{ "discover", { chiaki_cli_cmd_discover } },
 	{ "wakeup", { chiaki_cli_cmd_wakeup } }
 };
+#endif
+
+#ifdef Q_OS_LINUX
+/**
+ * Mouse-look keeps the pointer in the window by moving it back to the centre,
+ * which Wayland does not allow, so the camera stops at the window edge.
+ * When mouse-look is on, run through XWayland instead, unless the user picked a
+ * Qt platform themselves. Mouse-look off keeps native Wayland (and its HDR output).
+ * Runs before QApplication exists, so it reads the settings file directly.
+ */
+static void PreferX11ForMouseLook(int argc, char *argv[])
+{
+	if(qEnvironmentVariableIsSet("QT_QPA_PLATFORM")
+		|| !qEnvironmentVariableIsSet("WAYLAND_DISPLAY")
+		|| !qEnvironmentVariableIsSet("DISPLAY"))
+		return;
+
+	QString profile;
+	bool profile_given = false;
+	for(int i = 1; i < argc; i++)
+	{
+		const QString arg = QString::fromLocal8Bit(argv[i]);
+		if(arg == "-platform")
+			return;
+		if(arg.startsWith("--profile="))
+		{
+			profile = arg.mid(static_cast<int>(strlen("--profile=")));
+			profile_given = true;
+		}
+		else if(arg == "--profile" && i + 1 < argc)
+		{
+			profile = QString::fromLocal8Bit(argv[++i]);
+			profile_given = true;
+		}
+	}
+
+	const QString org = QCoreApplication::organizationName();
+	const QString app = QCoreApplication::applicationName();
+	if(!profile_given)
+		profile = QSettings(org, app).value("settings/current_profile").toString();
+	QSettings settings(org, profile.isEmpty() ? app : QStringLiteral("%1-%2").arg(app, profile));
+	if(!settings.value("settings/mouse_controller_enabled", false).toBool())
+		return;
+
+	// fall back to Wayland if the xcb plugin is missing
+	qputenv("QT_QPA_PLATFORM", "xcb;wayland");
+	fprintf(stderr, "Mouse as Controller is enabled: running through X11 (XWayland) so mouse-look can keep the pointer in the window. "
+		"Set QT_QPA_PLATFORM=wayland to stay on native Wayland.\n");
+}
 #endif
 
 int RunStream(QGuiApplication &app, const StreamSessionConnectInfo &connect_info);
@@ -137,6 +187,9 @@ int real_main(int argc, char *argv[])
 		return 1;
 	}
 
+#ifdef Q_OS_LINUX
+	PreferX11ForMouseLook(argc, argv);
+#endif
 	QGuiApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 #ifdef CHIAKI_HAVE_WEBENGINE
 	QtWebEngineQuick::initialize();

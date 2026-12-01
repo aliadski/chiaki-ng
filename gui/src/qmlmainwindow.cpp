@@ -7675,7 +7675,7 @@ void QmlMainWindow::setMouseCaptured(bool captured)
     if (captured) {
         mouse_capture_warp = !QGuiApplication::platformName().startsWith("wayland");
         if (!mouse_capture_warp)
-            qCWarning(chiakiGui) << "Mouse-look on Wayland can't lock the pointer; it stops at the window edge. Run with QT_QPA_PLATFORM=xcb for full mouse-look.";
+            qCWarning(chiakiGui) << "Mouse-look on Wayland can't lock the pointer; it stops at the window edge. Restart chiaki-ng to run through X11 (or unset QT_QPA_PLATFORM=wayland) for full mouse-look.";
         setCursor(Qt::BlankCursor);
         setMouseGrabEnabled(true);
         const QPoint center = mapToGlobal(QPoint(width() / 2, height() / 2));
